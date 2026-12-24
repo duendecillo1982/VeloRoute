@@ -1,0 +1,21 @@
+---context:global
+assign validForBikes = true
+assign uphillcost = 0
+assign uphillcutoff = 1.5
+assign downhillcost = 0
+assign downhillcutoff = 1.5
+
+---context:way
+# Penalize main roads even if they have a bike path or cycle lane
+assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
+assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
+
+assign costfactor
+  if ismainroad then 4.5
+  else if highway=unclassified|residential then 1.0
+  else if ispavedtrack then 1.0
+  else if highway=track then 10.0
+  else 2.0
+
+---context:node
+assign initialcost = 0
