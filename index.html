@@ -833,113 +833,13 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const PROFILE_SAFE_ONEWAY = `---context:global
-assign validForBikes = true
-assign uphillcost = 0
-assign uphillcutoff = 1.5
-assign downhillcost = 0
-assign downhillcutoff = 1.5
-
----context:way
-# Penalize main roads even if they have a bike path or cycle lane
-assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
-assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
-assign isbikeallowed = bicycle=yes|permissive|designated
-assign iswrongroundabout = and junction=roundabout reversedirection=yes
-assign iswrongonewaybike = and oneway:bicycle=yes reversedirection=yes
-assign isallowopposite = and not highway=cycleway cycleway=opposite|opposite_lane|opposite_track
-assign iswrongoneway = and not or oneway:bicycle=no isallowopposite or and oneway=yes|true|1 reversedirection=yes and oneway=-1 not reversedirection=yes
-
-assign costfactor
-  if iswrongroundabout then 10000
-  else if iswrongonewaybike then 10000
-  else if iswrongoneway then 10000
-  else if highway=motorway|motorway_link|trunk|trunk_link|steps|construction|proposed then 10000
-  else if motorroad=yes then 10000
-  else if and not isbikeallowed or bicycle=no|private access=no|private then 10000
-  else if bicycle=use_sidepath then 50.0
-  else if ismainroad then 4.5
-  else if highway=unclassified|residential then 1.0
-  else if ispavedtrack then 1.0
-  else if highway=track then 10.0
-  else if and highway=footway|pedestrian not isbikeallowed then 15.0
-  else if bicycle=dismount then 15.0
-  else 2.0
-
----context:node
-assign initialcost = 0
-`;
-
-    const PROFILE_ONEWAY_TURNCOST = `---context:global
-assign validForBikes = true
-assign considerTurnRestrictions = true
-assign uphillcost = 0
-assign uphillcutoff = 1.5
-assign downhillcost = 0
-assign downhillcutoff = 1.5
-
----context:way
-assign turncost = 40
-
-# Penalize main roads even if they have a bike path or cycle lane
-assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
-assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
-assign isbikeallowed = bicycle=yes|permissive|designated
-assign iswrongroundabout = and junction=roundabout reversedirection=yes
-assign iswrongonewaybike = and oneway:bicycle=yes reversedirection=yes
-assign isallowopposite = and not highway=cycleway cycleway=opposite|opposite_lane|opposite_track
-assign iswrongoneway = and not or oneway:bicycle=no isallowopposite or and oneway=yes|true|1 reversedirection=yes and oneway=-1 not reversedirection=yes
-
-assign costfactor
-  if iswrongroundabout then 10000
-  else if iswrongonewaybike then 10000
-  else if iswrongoneway then 10000
-  else if highway=motorway|motorway_link|trunk|trunk_link|steps|construction|proposed then 10000
-  else if motorroad=yes then 10000
-  else if and not isbikeallowed or bicycle=no|private access=no|private then 10000
-  else if bicycle=use_sidepath then 50.0
-  else if ismainroad then 4.5
-  else if highway=unclassified|residential then 1.0
-  else if ispavedtrack then 1.0
-  else if highway=track then 10.0
-  else if and highway=footway|pedestrian not isbikeallowed then 15.0
-  else if bicycle=dismount then 15.0
-  else 2.0
-
----context:node
-assign initialcost = 0
-`;
-
-    const PROFILE_V1_ORIGINAL = `---context:global
-assign validForBikes = true
-assign uphillcost = 0
-assign uphillcutoff = 1.5
-assign downhillcost = 0
-assign downhillcutoff = 1.5
-
----context:way
-# Penalize main roads even if they have a bike path or cycle lane
-assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
-assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
-
-assign costfactor
-  if ismainroad then 4.5
-  else if highway=unclassified|residential then 1.0
-  else if ispavedtrack then 1.0
-  else if highway=track then 10.0
-  else 2.0
-
----context:node
-assign initialcost = 0
-`;
-
-    const PROFILE_PRESETS = {
-      safe_oneway: PROFILE_SAFE_ONEWAY,
-      oneway_turncost: PROFILE_ONEWAY_TURNCOST,
-      v1_original: PROFILE_V1_ORIGINAL
+    const PROFILE_FILES = {
+      safe_oneway: "profiles/safe_oneway.brf",
+      oneway_turncost: "profiles/oneway_turncost.brf",
+      v1_original: "profiles/v1_original.brf"
     };
 
-    const DEFAULT_PROFILE = PROFILE_SAFE_ONEWAY;
+    const DEFAULT_PROFILE_KEY = "safe_oneway";
 
     const OVERPASS_ENDPOINTS = [
       "https://overpass-api.de/api/interpreter",
@@ -956,6 +856,8 @@ assign initialcost = 0
     let lastDistanceM = 0;
     let lastAscendM = 0;
     let customProfileId = null;
+    let profileLoadSeq = 0;
+    let activeProfileLoadPromise = null;
     let activeAbortController = null;
 
     // Water points state
@@ -1014,8 +916,6 @@ assign initialcost = 0
     const elCntCustom = document.getElementById("cntCustom");
     const elWaterTotalCount = document.getElementById("waterTotalCount");
     const elWaterStatus = document.getElementById("waterStatus");
-
-    elProfileEditor.value = DEFAULT_PROFILE;
 
     // Kaart initialiseren (Roeselare / West-Vlaanderen)
     const map = L.map("map").setView([50.9465, 3.1227], 13);
@@ -1248,8 +1148,56 @@ assign initialcost = 0
       updateStatsUI();
     }
 
+    // Laad extern .brf profielbestand uit ./profiles/
+    async function loadProfilePreset(presetKey) {
+      const filePath = PROFILE_FILES[presetKey];
+      if (!filePath) {
+        const err = new Error(`Onbekend profiel: ${presetKey}`);
+        err.isProfileFileError = true;
+        throw err;
+      }
+
+      const seq = ++profileLoadSeq;
+      setStatus(`Profiel laden (${filePath})...`, "loading");
+
+      const promise = (async () => {
+        const res = await fetch(filePath, { cache: "no-cache" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const text = await res.text();
+        if (seq !== profileLoadSeq) return false;
+        elProfileEditor.value = text;
+        customProfileId = null;
+        return true;
+      })();
+
+      activeProfileLoadPromise = promise;
+      try {
+        return await promise;
+      } catch (err) {
+        if (seq !== profileLoadSeq) return false;
+        const wrapped = new Error(
+          `Kon ${filePath} niet laden (${err.message}). Zet het vinkje bij fallback aan, kies fastbike of draai via een lokale server.`
+        );
+        wrapped.isProfileFileError = true;
+        throw wrapped;
+      } finally {
+        if (activeProfileLoadPromise === promise) {
+          activeProfileLoadPromise = null;
+        }
+      }
+    }
+
     // Upload custom profile naar BRouter HTTP server (/brouter/profile)
     async function uploadCustomProfile(force = false) {
+      if (activeProfileLoadPromise) {
+        await activeProfileLoadPromise;
+      }
+      if (!elProfileEditor.value.trim()) {
+        const key = elProfilePreset.value === "fastbike" ? DEFAULT_PROFILE_KEY : elProfilePreset.value;
+        await loadProfilePreset(key);
+      }
       if (customProfileId && !force) return customProfileId;
 
       const url = `${getBaseUrl()}/brouter/profile`;
@@ -2290,28 +2238,33 @@ ${trkpts}
     elProfilePreset.addEventListener("change", async () => {
       const val = elProfilePreset.value;
       if (val === "fastbike") {
+        profileLoadSeq++;
         useBuiltInFastbike = true;
         setStatus("Standaard serverprofiel 'fastbike' geselecteerd (geen upload nodig).", "ok");
         if (waypoints.length >= 2) await calculateRoute();
         return;
       }
       useBuiltInFastbike = false;
-      if (PROFILE_PRESETS[val]) {
-        elProfileEditor.value = PROFILE_PRESETS[val];
-      }
       customProfileId = null;
+      const expectedSeq = profileLoadSeq + 1;
       try {
+        const applied = await loadProfilePreset(val);
+        if (!applied) return;
         await uploadCustomProfile(true);
-        if (waypoints.length >= 2) await calculateRoute();
+        if (expectedSeq === profileLoadSeq && waypoints.length >= 2) {
+          await calculateRoute();
+        }
       } catch (err) {
-        setRouteErrorStatus(err.message);
+        if (expectedSeq === profileLoadSeq) {
+          setRouteErrorStatus(err.message);
+        }
       }
     });
 
     btnApplyProfile.addEventListener("click", async () => {
       useBuiltInFastbike = false;
       if (elProfilePreset.value === "fastbike") {
-        elProfilePreset.value = "safe_oneway";
+        elProfilePreset.value = DEFAULT_PROFILE_KEY;
       }
       customProfileId = null;
       try {
@@ -2400,12 +2353,20 @@ ${trkpts}
     renderWaterPoints();
     fetchWaterInBbox(getCurrentPaddedBbox(), false);
 
-    uploadCustomProfile(true).catch((err) => {
-      setStatus(
-        `${err.message}. Zet het vinkje bij fallback aan of draai via een lokale server.`,
-        "error"
-      );
-    });
+    loadProfilePreset(DEFAULT_PROFILE_KEY)
+      .then((applied) => {
+        if (applied && !useBuiltInFastbike) {
+          return uploadCustomProfile(true);
+        }
+      })
+      .catch((err) => {
+        setStatus(
+          err.isProfileFileError
+            ? err.message
+            : `${err.message}. Zet het vinkje bij fallback aan of draai via een lokale server.`,
+          "error"
+        );
+      });
   </script>
 </body>
 </html>

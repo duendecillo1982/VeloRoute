@@ -1,0 +1,35 @@
+---context:global
+assign validForBikes = true
+assign uphillcost = 0
+assign uphillcutoff = 1.5
+assign downhillcost = 0
+assign downhillcutoff = 1.5
+
+---context:way
+# Penalize main roads even if they have a bike path or cycle lane
+assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
+assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
+assign isbikeallowed = bicycle=yes|permissive|designated
+assign iswrongroundabout = and junction=roundabout reversedirection=yes
+assign iswrongonewaybike = and oneway:bicycle=yes reversedirection=yes
+assign isallowopposite = and not highway=cycleway cycleway=opposite|opposite_lane|opposite_track
+assign iswrongoneway = and not or oneway:bicycle=no isallowopposite or and oneway=yes|true|1 reversedirection=yes and oneway=-1 not reversedirection=yes
+
+assign costfactor
+  if iswrongroundabout then 10000
+  else if iswrongonewaybike then 10000
+  else if iswrongoneway then 10000
+  else if highway=motorway|motorway_link|trunk|trunk_link|steps|construction|proposed then 10000
+  else if motorroad=yes then 10000
+  else if and not isbikeallowed or bicycle=no|private access=no|private then 10000
+  else if bicycle=use_sidepath then 50.0
+  else if ismainroad then 4.5
+  else if highway=unclassified|residential then 1.0
+  else if ispavedtrack then 1.0
+  else if highway=track then 10.0
+  else if and highway=footway|pedestrian not isbikeallowed then 15.0
+  else if bicycle=dismount then 15.0
+  else 2.0
+
+---context:node
+assign initialcost = 0
