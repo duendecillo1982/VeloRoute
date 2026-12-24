@@ -1,0 +1,2411 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Racefiets Routeplanner v4 (BRouter + Drinkwater)</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0f766e;
+      --primary-hover: #0d9488;
+      --water: #0284c7;
+      --water-hover: #0369a1;
+      --toilet: #0d9488;
+      --cemetery: #7c3aed;
+      --custom: #d97706;
+      --danger: #dc2626;
+      --route: #c026d3;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      display: flex;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    aside {
+      width: 375px;
+      min-width: 320px;
+      max-width: 100%;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      z-index: 500;
+    }
+
+    header {
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    header p {
+      margin: 3px 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .section {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .stat-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 6px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .speed-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .speed-row input {
+      width: 72px;
+      padding: 4px 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      text-align: right;
+      font-size: 16px;
+    }
+
+    .status {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      line-height: 1.35;
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid var(--border);
+    }
+
+    .status.ok {
+      background: #f0fdfa;
+      color: #115e59;
+      border-color: #99f6e4;
+    }
+
+    .status.error {
+      background: #fef2f2;
+      color: #991b1b;
+      border-color: #fecaca;
+    }
+
+    .status.loading {
+      background: #eff6ff;
+      color: #1e40af;
+      border-color: #bfdbfe;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+      touch-action: manipulation;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f1f5f9;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    button.water-btn {
+      background: var(--water);
+      border-color: var(--water);
+      color: #ffffff;
+      font-weight: 600;
+      width: 100%;
+    }
+
+    button.water-btn:hover:not(:disabled) {
+      background: var(--water-hover);
+      border-color: var(--water-hover);
+    }
+
+    button.danger {
+      color: var(--danger);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.77rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="url"] {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 16px;
+    }
+
+    .waypoints-list {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      max-height: 185px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .wp-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.8rem;
+    }
+
+    .wp-info {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .wp-badge {
+      width: 21px;
+      height: 21px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .wp-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .wp-coords {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: block;
+    }
+
+    .wp-remove {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.2rem;
+      line-height: 1;
+      padding: 4px 7px;
+      flex-shrink: 0;
+    }
+
+    .wp-remove:hover {
+      color: var(--danger);
+      background: transparent;
+    }
+
+    details summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text);
+      user-select: none;
+      padding: 2px 0;
+    }
+
+    textarea {
+      width: 100%;
+      height: 230px;
+      margin-top: 8px;
+      padding: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.73rem;
+      line-height: 1.4;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #f8fafc;
+      resize: vertical;
+    }
+
+    .server-row {
+      margin-top: 8px;
+    }
+
+    .checkbox-row {
+      margin-top: 7px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .checkbox-row.muted {
+      color: var(--muted);
+      font-size: 0.77rem;
+    }
+
+    .source-filters {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .source-filter {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+
+    .source-filter label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      flex: 1;
+    }
+
+    .source-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+
+    .source-count {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      color: var(--muted);
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 1px 7px;
+    }
+
+    .water-status {
+      margin-top: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .water-status.error {
+      color: var(--danger);
+    }
+
+    .water-status.ok {
+      color: #0f766e;
+    }
+
+    .import-box {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .import-hint {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin: 4px 0 8px;
+      line-height: 1.35;
+    }
+
+    .file-input {
+      width: 100%;
+      font-size: 0.78rem;
+      margin-bottom: 6px;
+    }
+
+    .url-import-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .url-import-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 8px;
+      font-size: 16px;
+    }
+
+    .url-import-row button {
+      padding: 6px 10px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .empty-hint {
+      font-size: 0.79rem;
+      color: var(--muted);
+      margin: 6px 0 0;
+    }
+
+    .map-wrap {
+      flex: 1;
+      position: relative;
+      height: 100%;
+      min-height: 0;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    .map-fab-bar {
+      position: absolute;
+      left: 10px;
+      bottom: 22px;
+      z-index: 600;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-width: calc(100% - 20px);
+    }
+
+    .map-fab {
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .map-fab.water {
+      background: var(--water);
+      border-color: var(--water);
+      color: #ffffff;
+    }
+
+    .map-fab.water:hover:not(:disabled) {
+      background: var(--water-hover);
+    }
+
+    .marker-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .water-pin {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+      color: #ffffff;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .water-popup {
+      font-size: 0.8rem;
+      line-height: 1.4;
+      min-width: 190px;
+    }
+
+    .water-popup strong {
+      display: block;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+
+    .water-popup .badge {
+      display: inline-block;
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-bottom: 4px;
+    }
+
+    .water-popup .meta {
+      color: #475569;
+      font-size: 0.75rem;
+      margin: 2px 0;
+    }
+
+    .water-popup .warn {
+      color: #9a3412;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 0.72rem;
+      margin: 5px 0;
+    }
+
+    .water-popup button {
+      margin-top: 6px;
+      width: 100%;
+      background: var(--water);
+      border-color: var(--water);
+      color: #fff;
+      font-weight: 600;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+    }
+
+    .export-row {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .sub-actions {
+      display: flex;
+      gap: 7px;
+    }
+
+    .sub-actions button {
+      flex: 1;
+      font-size: 0.78rem;
+      padding: 8px;
+    }
+
+
+    .status-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+
+    .status-actions button,
+    .status-actions a {
+      font-size: 0.75rem;
+      padding: 5px 8px;
+      border-radius: 5px;
+      border: 1px solid rgba(15, 23, 42, 0.2);
+      background: #ffffff;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    select {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 16px;
+      background: #ffffff;
+      color: var(--text);
+    }
+
+    .profile-note {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin: 6px 0 0;
+      line-height: 1.35;
+    }
+
+    @media (max-width: 780px) {
+      body {
+        flex-direction: column-reverse;
+        height: 100vh;
+        height: 100dvh;
+      }
+      aside {
+        width: 100%;
+        height: 45dvh;
+        border-right: none;
+        border-top: 1px solid var(--border);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      .map-wrap {
+        height: 55dvh;
+      }
+      .map-fab-bar {
+        bottom: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <header>
+      <h1>🚴 Racefiets Routeplanner</h1>
+      <p>Tik op de kaart voor waypoints. Sleep een pin om aan te passen.</p>
+    </header>
+
+    <div class="section">
+      <div class="stats">
+        <div class="stat-card">
+          <div class="stat-value" id="statDist">0,0 km</div>
+          <div class="stat-label">Afstand</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="statElev">0 hm</div>
+          <div class="stat-label">Hoogtemeters</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="statTime">0:00</div>
+          <div class="stat-label">Rijtijd</div>
+        </div>
+      </div>
+      <div class="speed-row">
+        <label for="avgSpeed">Gemiddelde snelheid (km/u)</label>
+        <input type="number" id="avgSpeed" value="30" min="10" max="60" step="1" />
+      </div>
+      <div class="status" id="statusBox">
+        Custom BRouter-profiel wordt klaargezet...
+      </div>
+    </div>
+
+    <div class="section">
+      <button class="water-btn" id="btnAddNearestWater">
+        💧 Dichtstbijzijnde waterpunt toevoegen
+      </button>
+      <label class="checkbox-row muted">
+        <input type="checkbox" id="chkNearestConfirmedOnly" />
+        <span>Bij auto-toevoegen enkel bevestigd drinkwater / eigen bron</span>
+      </label>
+
+      <details style="margin-top: 8px;" open>
+        <summary>Drinkwaterpunten &amp; bronnen (<span id="waterTotalCount">0</span>)</summary>
+        <div class="source-filters">
+          <div class="source-filter">
+            <label>
+              <input type="checkbox" id="fltDrinking" checked />
+              <span class="source-dot" style="background: var(--water);"></span>
+              <span>Drinkwater / kraantjes</span>
+            </label>
+            <span class="source-count" id="cntDrinking">0</span>
+          </div>
+          <div class="source-filter">
+            <label>
+              <input type="checkbox" id="fltToilet" checked />
+              <span class="source-dot" style="background: var(--toilet);"></span>
+              <span>Publieke toiletten</span>
+            </label>
+            <span class="source-count" id="cntToilet">0</span>
+          </div>
+          <div class="source-filter">
+            <label>
+              <input type="checkbox" id="fltCemetery" checked />
+              <span class="source-dot" style="background: var(--cemetery);"></span>
+              <span>Kerkhoven / begraafplaatsen</span>
+            </label>
+            <span class="source-count" id="cntCemetery">0</span>
+          </div>
+          <div class="source-filter">
+            <label>
+              <input type="checkbox" id="fltCustom" checked />
+              <span class="source-dot" style="background: var(--custom);"></span>
+              <span>Eigen import / externe bron</span>
+            </label>
+            <span class="source-count" id="cntCustom">0</span>
+          </div>
+        </div>
+
+        <div class="btn-grid">
+          <button id="btnLoadWater">Laad in kaartbeeld</button>
+          <button id="btnClearWaterCache">Ververs cache</button>
+        </div>
+
+        <label class="checkbox-row muted">
+          <input type="checkbox" id="chkAutoLoadWater" checked />
+          <span>Automatisch laden bij verplaatsen kaart (zoom ≥ 12)</span>
+        </label>
+
+        <div class="water-status" id="waterStatus">
+          Waterpunten worden geladen...
+        </div>
+
+        <div class="import-box">
+          <span class="field-label">Extra waterbron toevoegen (GPX / GeoJSON / CSV)</span>
+          <p class="import-hint">
+            Laad bv. een export van Drinkwaterkaart, Farys, De Watergroep of een club-GPX. Blijft lokaal op je toestel bewaard.
+          </p>
+          <input type="file" id="waterFileInput" class="file-input" accept=".gpx,.geojson,.json,.csv,.txt" />
+          <div class="url-import-row">
+            <input type="url" id="waterFeedUrl" placeholder="https://.../waterpunten.geojson" />
+            <button id="btnImportWaterUrl">Laad URL</button>
+          </div>
+          <div class="btn-grid" style="margin-top: 6px;">
+            <button id="btnClearCustomWater" class="danger" disabled>Wis eigen bron</button>
+            <button id="btnLoadAlongRoute" disabled>Laad langs route</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="section">
+      <div class="export-row">
+        <div>
+          <label class="field-label" for="routeName">Routenaam (voor GPX)</label>
+          <input type="text" id="routeName" value="Racefiets route" placeholder="Bijv. Rondje West-Vlaanderen" />
+        </div>
+        <button class="primary" id="btnExportGpx" disabled>Download GPX</button>
+        <div class="sub-actions">
+          <button id="btnExportBrouterGpx" disabled title="Haalt native GPX met navigatie-aanwijzingen op van BRouter">
+            GPX + navigatie-aanwijzingen
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <span class="field-label">Waypoints (<span id="wpCount">0</span>)</span>
+      <div class="btn-grid">
+        <button id="btnUndo" disabled>Laatste punt weg</button>
+        <button id="btnReverse" disabled>Omkeren</button>
+        <button id="btnLoop" disabled>Rondje sluiten</button>
+        <button id="btnClear" class="danger" disabled>Wis alles</button>
+      </div>
+      <ul class="waypoints-list" id="wpList"></ul>
+      <p class="empty-hint" id="emptyHint">
+        Nog geen punten. Tik ergens op de kaart om je startpunt te zetten.
+      </p>
+    </div>
+
+    <div class="section">
+      <details id="profileDetails">
+        <summary>BRouter-profiel &amp; server</summary>
+        <p class="profile-note">
+          Gecorrigeerd anti-spookrij-profiel (zonder de alias <code>official</code> en met enkel <code>oneway:bicycle=yes/no</code>): blokkeert tegen de richting in rijden op eenrichtingsfietspaden, eenrichtingsstraten en rotondes (<code>oneway</code>, <code>oneway:bicycle</code>, <code>reversedirection=yes</code>), vermijdt <code>bicycle=use_sidepath</code> en blokkeert verboden wegen.
+        </p>
+        <div class="server-row">
+          <label class="field-label" for="profilePreset">Profiel-preset</label>
+          <select id="profilePreset">
+            <option value="safe_oneway">Anti-spookrijden (basis, meest stabiel)</option>
+            <option value="oneway_turncost">Anti-spookrijden + turncost 40 (minder zig-zag)</option>
+            <option value="fastbike">Standaard serverprofiel: fastbike (geen upload)</option>
+            <option value="v1_original">Origineel profiel (v1, om te vergelijken)</option>
+          </select>
+        </div>
+        <div class="server-row">
+          <label class="field-label" for="serverUrl">BRouter server URL</label>
+          <input type="url" id="serverUrl" value="https://brouter.de" />
+        </div>
+        <label class="checkbox-row muted">
+          <input type="checkbox" id="useFallback" />
+          <span>Gebruik standaard <code>fastbike</code> als custom profiel mislukt (ook bij HTTP 500)</span>
+        </label>
+        <label class="field-label" for="profileEditor" style="margin-top: 10px;">
+          Actief .brf profiel (Poolse notatie)
+        </label>
+        <textarea id="profileEditor" spellcheck="false"></textarea>
+        <div class="btn-grid">
+          <button class="primary" id="btnApplyProfile">Profiel toepassen</button>
+          <button id="btnDownloadBrf">Download .brf</button>
+        </div>
+      </details>
+    </div>
+  </aside>
+
+  <div class="map-wrap">
+    <main id="map"></main>
+    <div class="map-fab-bar">
+      <button class="map-fab water" id="fabNearestWater" title="Voeg dichtstbijzijnde waterpunt toe aan route">
+        💧 + Waterpunt
+      </button>
+      <button class="map-fab" id="fabLoadWater" title="Laad drinkwaterpunten in huidig kaartbeeld">
+        ↻ Water
+      </button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const PROFILE_SAFE_ONEWAY = `---context:global
+assign validForBikes = true
+assign uphillcost = 0
+assign uphillcutoff = 1.5
+assign downhillcost = 0
+assign downhillcutoff = 1.5
+
+---context:way
+# Penalize main roads even if they have a bike path or cycle lane
+assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
+assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
+assign isbikeallowed = bicycle=yes|permissive|designated
+assign iswrongroundabout = and junction=roundabout reversedirection=yes
+assign iswrongonewaybike = and oneway:bicycle=yes reversedirection=yes
+assign isallowopposite = and not highway=cycleway cycleway=opposite|opposite_lane|opposite_track
+assign iswrongoneway = and not or oneway:bicycle=no isallowopposite or and oneway=yes|true|1 reversedirection=yes and oneway=-1 not reversedirection=yes
+
+assign costfactor
+  if iswrongroundabout then 10000
+  else if iswrongonewaybike then 10000
+  else if iswrongoneway then 10000
+  else if highway=motorway|motorway_link|trunk|trunk_link|steps|construction|proposed then 10000
+  else if motorroad=yes then 10000
+  else if and not isbikeallowed or bicycle=no|private access=no|private then 10000
+  else if bicycle=use_sidepath then 50.0
+  else if ismainroad then 4.5
+  else if highway=unclassified|residential then 1.0
+  else if ispavedtrack then 1.0
+  else if highway=track then 10.0
+  else if and highway=footway|pedestrian not isbikeallowed then 15.0
+  else if bicycle=dismount then 15.0
+  else 2.0
+
+---context:node
+assign initialcost = 0
+`;
+
+    const PROFILE_ONEWAY_TURNCOST = `---context:global
+assign validForBikes = true
+assign considerTurnRestrictions = true
+assign uphillcost = 0
+assign uphillcutoff = 1.5
+assign downhillcost = 0
+assign downhillcutoff = 1.5
+
+---context:way
+assign turncost = 40
+
+# Penalize main roads even if they have a bike path or cycle lane
+assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
+assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
+assign isbikeallowed = bicycle=yes|permissive|designated
+assign iswrongroundabout = and junction=roundabout reversedirection=yes
+assign iswrongonewaybike = and oneway:bicycle=yes reversedirection=yes
+assign isallowopposite = and not highway=cycleway cycleway=opposite|opposite_lane|opposite_track
+assign iswrongoneway = and not or oneway:bicycle=no isallowopposite or and oneway=yes|true|1 reversedirection=yes and oneway=-1 not reversedirection=yes
+
+assign costfactor
+  if iswrongroundabout then 10000
+  else if iswrongonewaybike then 10000
+  else if iswrongoneway then 10000
+  else if highway=motorway|motorway_link|trunk|trunk_link|steps|construction|proposed then 10000
+  else if motorroad=yes then 10000
+  else if and not isbikeallowed or bicycle=no|private access=no|private then 10000
+  else if bicycle=use_sidepath then 50.0
+  else if ismainroad then 4.5
+  else if highway=unclassified|residential then 1.0
+  else if ispavedtrack then 1.0
+  else if highway=track then 10.0
+  else if and highway=footway|pedestrian not isbikeallowed then 15.0
+  else if bicycle=dismount then 15.0
+  else 2.0
+
+---context:node
+assign initialcost = 0
+`;
+
+    const PROFILE_V1_ORIGINAL = `---context:global
+assign validForBikes = true
+assign uphillcost = 0
+assign uphillcutoff = 1.5
+assign downhillcost = 0
+assign downhillcutoff = 1.5
+
+---context:way
+# Penalize main roads even if they have a bike path or cycle lane
+assign ismainroad = highway=primary|primary_link|secondary|secondary_link|tertiary|tertiary_link
+assign ispavedtrack = and highway=track or surface=asphalt|concrete|paved tracktype=grade1
+
+assign costfactor
+  if ismainroad then 4.5
+  else if highway=unclassified|residential then 1.0
+  else if ispavedtrack then 1.0
+  else if highway=track then 10.0
+  else 2.0
+
+---context:node
+assign initialcost = 0
+`;
+
+    const PROFILE_PRESETS = {
+      safe_oneway: PROFILE_SAFE_ONEWAY,
+      oneway_turncost: PROFILE_ONEWAY_TURNCOST,
+      v1_original: PROFILE_V1_ORIGINAL
+    };
+
+    const DEFAULT_PROFILE = PROFILE_SAFE_ONEWAY;
+
+    const OVERPASS_ENDPOINTS = [
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/interpreter",
+      "https://overpass.openstreetmap.fr/api/interpreter"
+    ];
+
+    const CUSTOM_WATER_STORAGE_KEY = "racefiets_custom_water_v1";
+
+    // Routing state
+    let waypoints = [];
+    let markers = [];
+    let lastGeoJson = null;
+    let lastDistanceM = 0;
+    let lastAscendM = 0;
+    let customProfileId = null;
+    let activeAbortController = null;
+
+    // Water points state
+    const osmWaterCache = new Map(); // key -> water point object
+    let customWaterPoints = loadCustomWaterFromStorage();
+    let fetchedBboxes = []; // [{south, west, north, east}]
+    let waterLoading = false;
+    let waterDebounceTimer = null;
+    const waterMarkerById = new Map();
+
+    // UI Elements
+    const elStatus = document.getElementById("statusBox");
+    const elStatDist = document.getElementById("statDist");
+    const elStatElev = document.getElementById("statElev");
+    const elStatTime = document.getElementById("statTime");
+    const elAvgSpeed = document.getElementById("avgSpeed");
+    const elRouteName = document.getElementById("routeName");
+    const elWpCount = document.getElementById("wpCount");
+    const elWpList = document.getElementById("wpList");
+    const elEmptyHint = document.getElementById("emptyHint");
+    const elServerUrl = document.getElementById("serverUrl");
+    const elUseFallback = document.getElementById("useFallback");
+    const elProfileEditor = document.getElementById("profileEditor");
+    const elProfilePreset = document.getElementById("profilePreset");
+    let useBuiltInFastbike = false;
+
+    const btnExportGpx = document.getElementById("btnExportGpx");
+    const btnExportBrouterGpx = document.getElementById("btnExportBrouterGpx");
+    const btnUndo = document.getElementById("btnUndo");
+    const btnReverse = document.getElementById("btnReverse");
+    const btnLoop = document.getElementById("btnLoop");
+    const btnClear = document.getElementById("btnClear");
+    const btnApplyProfile = document.getElementById("btnApplyProfile");
+    const btnDownloadBrf = document.getElementById("btnDownloadBrf");
+
+    // Water UI Elements
+    const btnAddNearestWater = document.getElementById("btnAddNearestWater");
+    const fabNearestWater = document.getElementById("fabNearestWater");
+    const fabLoadWater = document.getElementById("fabLoadWater");
+    const btnLoadWater = document.getElementById("btnLoadWater");
+    const btnClearWaterCache = document.getElementById("btnClearWaterCache");
+    const btnLoadAlongRoute = document.getElementById("btnLoadAlongRoute");
+    const btnClearCustomWater = document.getElementById("btnClearCustomWater");
+    const btnImportWaterUrl = document.getElementById("btnImportWaterUrl");
+    const elWaterFileInput = document.getElementById("waterFileInput");
+    const elWaterFeedUrl = document.getElementById("waterFeedUrl");
+    const elChkAutoLoadWater = document.getElementById("chkAutoLoadWater");
+    const elChkNearestConfirmedOnly = document.getElementById("chkNearestConfirmedOnly");
+    const elFltDrinking = document.getElementById("fltDrinking");
+    const elFltToilet = document.getElementById("fltToilet");
+    const elFltCemetery = document.getElementById("fltCemetery");
+    const elFltCustom = document.getElementById("fltCustom");
+    const elCntDrinking = document.getElementById("cntDrinking");
+    const elCntToilet = document.getElementById("cntToilet");
+    const elCntCemetery = document.getElementById("cntCemetery");
+    const elCntCustom = document.getElementById("cntCustom");
+    const elWaterTotalCount = document.getElementById("waterTotalCount");
+    const elWaterStatus = document.getElementById("waterStatus");
+
+    elProfileEditor.value = DEFAULT_PROFILE;
+
+    // Kaart initialiseren (Roeselare / West-Vlaanderen)
+    const map = L.map("map").setView([50.9465, 3.1227], 13);
+
+    const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap-bijdragers"
+    });
+
+    const cyclosmLayer = L.tileLayer("https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", {
+      maxZoom: 20,
+      attribution: "&copy; CyclOSM | OpenStreetMap-bijdragers"
+    });
+
+    osmLayer.addTo(map);
+    L.control.layers({
+      "OpenStreetMap": osmLayer,
+      "CyclOSM (Fietskaart)": cyclosmLayer
+    }).addTo(map);
+
+    // Layer group voor drinkwaterpunten
+    const waterLayer = L.layerGroup().addTo(map);
+
+    // Routelijnen (witte rand + magenta lijn voor goed contrast)
+    const routeCasing = L.polyline([], {
+      color: "#ffffff",
+      weight: 8,
+      opacity: 0.9,
+      lineJoin: "round"
+    }).addTo(map);
+
+    const routeLine = L.polyline([], {
+      color: "#c026d3",
+      weight: 4.5,
+      opacity: 0.95,
+      lineJoin: "round"
+    }).addTo(map);
+
+    function setStatus(message, type = "") {
+      elStatus.textContent = message;
+      elStatus.className = "status" + (type ? " " + type : "");
+    }
+
+    function setRouteErrorStatus(message, debugUrl = "") {
+      elStatus.className = "status error";
+      elStatus.innerHTML = "";
+      const msgDiv = document.createElement("div");
+      msgDiv.textContent = message;
+      elStatus.appendChild(msgDiv);
+
+      const actions = document.createElement("div");
+      actions.className = "status-actions";
+
+      const btnRetry = document.createElement("button");
+      btnRetry.type = "button";
+      btnRetry.textContent = "Opnieuw proberen";
+      btnRetry.addEventListener("click", () => {
+        if (!useBuiltInFastbike) customProfileId = null;
+        calculateRoute();
+      });
+      actions.appendChild(btnRetry);
+
+      if (!useBuiltInFastbike) {
+        const btnTestFastbike = document.createElement("button");
+        btnTestFastbike.type = "button";
+        btnTestFastbike.textContent = "Test met fastbike";
+        btnTestFastbike.addEventListener("click", () => {
+          useBuiltInFastbike = true;
+          elProfilePreset.value = "fastbike";
+          calculateRoute();
+        });
+        actions.appendChild(btnTestFastbike);
+      }
+
+      if (debugUrl) {
+        const link = document.createElement("a");
+        link.href = debugUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Open ruwe fout-URL";
+        actions.appendChild(link);
+      }
+
+      elStatus.appendChild(actions);
+    }
+
+    function setWaterStatus(message, type = "") {
+      elWaterStatus.textContent = message;
+      elWaterStatus.className = "water-status" + (type ? " " + type : "");
+    }
+
+    function getBaseUrl() {
+      return elServerUrl.value.trim().replace(/\/+$/, "");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function escapeXml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function getMarkerColor(index, total, wp) {
+      if (wp && wp.isWater) return "#0284c7";
+      if (index === 0) return "#16a34a";
+      if (index === total - 1 && total > 1) return "#dc2626";
+      return "#2563eb";
+    }
+
+    function makeIcon(index, total, wp) {
+      const bg = getMarkerColor(index, total, wp);
+      const content = wp && wp.isWater ? "💧" : String(index + 1);
+      return L.divIcon({
+        className: "",
+        html: `<div class="marker-dot" style="background:${bg}">${content}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
+    }
+
+    function renderMarkersAndList() {
+      markers.forEach((m) => map.removeLayer(m));
+      markers = [];
+      elWpList.innerHTML = "";
+
+      const total = waypoints.length;
+      elWpCount.textContent = String(total);
+      elEmptyHint.style.display = total === 0 ? "block" : "none";
+
+      btnUndo.disabled = total === 0;
+      btnClear.disabled = total === 0;
+      btnReverse.disabled = total < 2;
+      btnLoop.disabled = total < 2 || isClosedLoop();
+      btnLoadAlongRoute.disabled = total < 2;
+
+      waypoints.forEach((wp, i) => {
+        const marker = L.marker([wp.lat, wp.lng], {
+          icon: makeIcon(i, total, wp),
+          draggable: true,
+          zIndexOffset: 300
+        }).addTo(map);
+
+        marker.on("dragend", (e) => {
+          const pos = e.target.getLatLng();
+          waypoints[i] = { ...waypoints[i], lat: pos.lat, lng: pos.lng };
+          renderMarkersAndList();
+          calculateRoute();
+        });
+
+        markers.push(marker);
+
+        const li = document.createElement("li");
+        li.className = "wp-item";
+        const badgeColor = getMarkerColor(i, total, wp);
+        const role =
+          i === 0 ? "Start" : i === total - 1 && total > 1 ? "Eind" : `Via ${i}`;
+        const label = wp.label ? `${role} · ${wp.label}` : role;
+        const badgeText = wp.isWater ? "💧" : String(i + 1);
+
+        li.innerHTML = `
+          <div class="wp-info">
+            <span class="wp-badge" style="background:${badgeColor}">${badgeText}</span>
+            <div class="wp-text">
+              <strong>${escapeHtml(label)}</strong>
+              <span class="wp-coords">${wp.lat.toFixed(4)}, ${wp.lng.toFixed(4)}</span>
+            </div>
+          </div>
+          <button class="wp-remove" title="Verwijder punt">&times;</button>
+        `;
+
+        li.querySelector(".wp-remove").addEventListener("click", () => {
+          waypoints.splice(i, 1);
+          renderMarkersAndList();
+          calculateRoute();
+        });
+
+        elWpList.appendChild(li);
+      });
+    }
+
+    function isClosedLoop() {
+      if (waypoints.length < 2) return false;
+      const first = waypoints[0];
+      const last = waypoints[waypoints.length - 1];
+      return Math.abs(first.lat - last.lat) < 1e-6 && Math.abs(first.lng - last.lng) < 1e-6;
+    }
+
+    function updateStatsUI() {
+      const km = lastDistanceM / 1000;
+      elStatDist.textContent = `${km.toFixed(1).replace(".", ",")} km`;
+      elStatElev.textContent = `${Math.round(lastAscendM)} hm`;
+
+      const speed = Math.max(1, parseFloat(elAvgSpeed.value) || 30);
+      const totalMinutes = Math.round((km / speed) * 60);
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = String(totalMinutes % 60).padStart(2, "0");
+      elStatTime.textContent = `${hours}:${minutes}`;
+    }
+
+    function clearRouteDisplay() {
+      lastGeoJson = null;
+      lastDistanceM = 0;
+      lastAscendM = 0;
+      routeCasing.setLatLngs([]);
+      routeLine.setLatLngs([]);
+      btnExportGpx.disabled = true;
+      btnExportBrouterGpx.disabled = true;
+      updateStatsUI();
+    }
+
+    // Upload custom profile naar BRouter HTTP server (/brouter/profile)
+    async function uploadCustomProfile(force = false) {
+      if (customProfileId && !force) return customProfileId;
+
+      const url = `${getBaseUrl()}/brouter/profile`;
+      setStatus("Custom profiel uploaden naar BRouter...", "loading");
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+        body: elProfileEditor.value
+      });
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        throw new Error(`Profiel-upload mislukt (HTTP ${response.status})${text ? ": " + text : ""}`);
+      }
+
+      const data = await response.json();
+      if (!data.profileid) {
+        throw new Error("Server gaf geen profileid terug" + (data.error ? `: ${data.error}` : ""));
+      }
+
+      customProfileId = data.profileid;
+      setStatus(`Custom profiel actief (${customProfileId}).`, "ok");
+      return customProfileId;
+    }
+
+    async function getActiveProfileName(forceUpload = false) {
+      if (useBuiltInFastbike) return "fastbike";
+      try {
+        return await uploadCustomProfile(forceUpload);
+      } catch (err) {
+        if (elUseFallback.checked) {
+          setStatus(`Custom profiel niet beschikbaar (${err.message}). Fallback actief: fastbike.`, "error");
+          return "fastbike";
+        }
+        throw err;
+      }
+    }
+
+    function buildRouteUrl(lonlats, profileName, format = "geojson") {
+      const extra = format === "gpx" ? "&timode=3" : "";
+      return (
+        `${getBaseUrl()}/brouter` +
+        `?lonlats=${encodeURIComponent(lonlats)}` +
+        `&profile=${encodeURIComponent(profileName)}` +
+        `&alternativeidx=0&format=${format}${extra}`
+      );
+    }
+
+    async function fetchRouteWithDiagnostics(lonlats, profileName, controller) {
+      const routeUrl = buildRouteUrl(lonlats, profileName, "geojson");
+      const res = await fetch(routeUrl, { signal: controller.signal });
+      if (!res.ok) {
+        const raw = (await res.text().catch(() => "")).trim();
+        const detail = raw
+          ? `: ${raw.slice(0, 260)}`
+          : " (lege foutmelding van BRouter-server)";
+        const err = new Error(`BRouter fout (HTTP ${res.status})${detail}`);
+        err.httpStatus = res.status;
+        err.debugUrl = routeUrl;
+        err.profileName = profileName;
+        throw err;
+      }
+      const geojson = await res.json();
+      return { geojson, routeUrl, usedProfile: profileName };
+    }
+
+    async function calculateRoute() {
+      if (activeAbortController) {
+        activeAbortController.abort();
+        activeAbortController = null;
+      }
+
+      if (waypoints.length < 2) {
+        clearRouteDisplay();
+        if (waypoints.length === 1) {
+          setStatus("Tik op een tweede punt om de route te berekenen.");
+        }
+        return;
+      }
+
+      const controller = new AbortController();
+      activeAbortController = controller;
+      let lastDebugUrl = "";
+
+      try {
+        const lonlats = waypoints
+          .map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`)
+          .join("|");
+
+        let profileName = await getActiveProfileName(false);
+        setStatus("Route berekenen...", "loading");
+
+        let result;
+        try {
+          lastDebugUrl = buildRouteUrl(lonlats, profileName, "geojson");
+          result = await fetchRouteWithDiagnostics(lonlats, profileName, controller);
+        } catch (firstErr) {
+          if (firstErr.name === "AbortError") throw firstErr;
+          lastDebugUrl = firstErr.debugUrl || lastDebugUrl;
+
+          // Bij HTTP 500 met custom profiel: 1x profiel opnieuw uploaden (bv. verlopen profileid)
+          if (firstErr.httpStatus === 500 && profileName !== "fastbike") {
+            setStatus("HTTP 500 ontvangen — custom profiel opnieuw uploaden...", "loading");
+            customProfileId = null;
+            try {
+              const refreshedProfile = await uploadCustomProfile(true);
+              lastDebugUrl = buildRouteUrl(lonlats, refreshedProfile, "geojson");
+              result = await fetchRouteWithDiagnostics(lonlats, refreshedProfile, controller);
+            } catch (retryErr) {
+              if (retryErr.name === "AbortError") throw retryErr;
+              lastDebugUrl = retryErr.debugUrl || lastDebugUrl;
+              // Indien fallback aangevinkt: test direct met ingebouwde fastbike
+              if (elUseFallback.checked) {
+                setStatus("Custom profiel gaf HTTP 500 — fallback actief: fastbike...", "loading");
+                result = await fetchRouteWithDiagnostics(lonlats, "fastbike", controller);
+                result.wasFallback = true;
+                result.fallbackReason = retryErr.message;
+              } else {
+                throw retryErr;
+              }
+            }
+          } else {
+            throw firstErr;
+          }
+        }
+
+        const geojson = result.geojson;
+        const feature = geojson.features ? geojson.features[0] : geojson;
+        if (!feature || !feature.geometry || !feature.geometry.coordinates?.length) {
+          throw new Error("Geen route gevonden tussen deze punten.");
+        }
+
+        const coords = feature.geometry.coordinates; // [lon, lat, ele?]
+        const latLngs = coords.map((c) => [c[1], c[0]]);
+
+        routeCasing.setLatLngs(latLngs);
+        routeLine.setLatLngs(latLngs);
+
+        const props = feature.properties || {};
+        if (props["track-length"] !== undefined) {
+          lastDistanceM = parseFloat(props["track-length"]) || 0;
+        } else {
+          lastDistanceM = 0;
+          for (let i = 1; i < coords.length; i++) {
+            lastDistanceM += haversineMeters(
+              coords[i - 1][1], coords[i - 1][0],
+              coords[i][1], coords[i][0]
+            );
+          }
+        }
+
+        if (props["filtered ascend"] !== undefined) {
+          lastAscendM = parseFloat(props["filtered ascend"]) || 0;
+        } else {
+          lastAscendM = 0;
+          for (let i = 1; i < coords.length; i++) {
+            if (coords[i].length >= 3 && coords[i - 1].length >= 3) {
+              const diff = coords[i][2] - coords[i - 1][2];
+              if (diff > 0) lastAscendM += diff;
+            }
+          }
+        }
+
+        lastGeoJson = feature;
+        updateStatsUI();
+        btnExportGpx.disabled = false;
+        btnExportBrouterGpx.disabled = false;
+
+        if (result.wasFallback) {
+          setStatus(
+            `Route berekend via fallback "fastbike" (custom profiel faalde: ${result.fallbackReason}).`,
+            "error"
+          );
+        } else if (result.usedProfile === "fastbike") {
+          setStatus(`Route berekend met standaard serverprofiel "fastbike".`, "ok");
+        } else {
+          setStatus(`Route berekend met jouw custom profiel.`, "ok");
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        clearRouteDisplay();
+        setRouteErrorStatus(
+          `${err.message}. Tik op "Test met fastbike" om te zien of het aan je profiel of de BRouter-server ligt.`,
+          err.debugUrl || lastDebugUrl
+        );
+      }
+    }
+
+    // ==================== DRINKWATERPUNTEN ====================
+
+    function loadCustomWaterFromStorage() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_WATER_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCustomWaterToStorage() {
+      try {
+        localStorage.setItem(CUSTOM_WATER_STORAGE_KEY, JSON.stringify(customWaterPoints));
+      } catch {
+        // negeer opslaglimiet
+      }
+    }
+
+    function bboxCovers(outer, inner) {
+      return (
+        outer.south <= inner.south &&
+        outer.west <= inner.west &&
+        outer.north >= inner.north &&
+        outer.east >= inner.east
+      );
+    }
+
+    function isAreaAlreadyFetched(bbox) {
+      return fetchedBboxes.some((fb) => bboxCovers(fb, bbox));
+    }
+
+    function getCategoryMeta(cat) {
+      switch (cat) {
+        case "drinking_water":
+          return { color: "#0284c7", icon: "💧", label: "Drinkwaterpunt" };
+        case "toilet":
+          return { color: "#0d9488", icon: "🚻", label: "Publiek toilet" };
+        case "cemetery":
+          return { color: "#7c3aed", icon: "⚰", label: "Kerkhof" };
+        case "custom":
+          return { color: "#d97706", icon: "★", label: "Eigen bron" };
+        default:
+          return { color: "#0284c7", icon: "💧", label: "Waterpunt" };
+      }
+    }
+
+    function classifyOsmElement(el) {
+      const tags = el.tags || {};
+      const lat = el.lat !== undefined ? el.lat : el.center?.lat;
+      const lon = el.lon !== undefined ? el.lon : el.center?.lon;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+
+      // Filter expliciet niet-drinkbaar of gesloten weg
+      if (tags.drinking_water === "no") return null;
+      if (tags.operational_status && /^(closed|broken|out_of_order)$/i.test(tags.operational_status)) {
+        return null;
+      }
+
+      const id = `osm:${el.type}/${el.id}`;
+      let category = null;
+      let subtype = "";
+      let confirmedPotable = false;
+      let defaultName = "";
+      let note = "";
+
+      const isToilet = tags.amenity === "toilets";
+      const isCemetery = tags.landuse === "cemetery" || tags.amenity === "grave_yard";
+
+      if (tags.amenity === "drinking_water") {
+        category = "drinking_water";
+        subtype = "Drinkwaterkraantje / -fontein";
+        confirmedPotable = true;
+        defaultName = "Drinkwaterpunt";
+      } else if (tags.drinking_water === "yes") {
+        category = "drinking_water";
+        confirmedPotable = true;
+        if (isToilet) {
+          subtype = "Drinkwater bij publiek toilet";
+          defaultName = "Drinkwater (toilet)";
+        } else if (isCemetery) {
+          subtype = "Drinkwater op kerkhof";
+          defaultName = "Drinkwater (kerkhof)";
+        } else if (tags.amenity === "fountain") {
+          subtype = "Drinkbare fontein";
+          defaultName = "Drinkfontein";
+        } else if (tags.man_made === "water_tap") {
+          subtype = "Waterkraantje (drinkbaar)";
+          defaultName = "Waterkraan";
+        } else if (tags.amenity === "cafe" || tags.amenity === "restaurant" || tags.amenity === "bar" || tags.amenity === "pub") {
+          subtype = "Drinkwaterpunt (horeca)";
+          defaultName = "Watervulpunt (horeca)";
+          note = "Bij horeca: vraag zo nodig even om je bidon bij te vullen.";
+        } else {
+          subtype = "Bevestigd drinkwater";
+          defaultName = "Drinkwaterpunt";
+        }
+      } else if (tags.man_made === "water_tap") {
+        category = "drinking_water";
+        subtype = "Waterkraan (OSM)";
+        confirmedPotable = false;
+        defaultName = "Waterkraantje";
+        note = "Drinkbaarheid niet expliciet bevestigd in OSM: check opschrift ter plaatse.";
+      } else if (tags.amenity === "water_point") {
+        category = "drinking_water";
+        subtype = "Watervulpunt";
+        confirmedPotable = false;
+        defaultName = "Watervulpunt";
+        note = "Controleer lokaal of het drinkwater is.";
+      } else if (isToilet) {
+        category = "toilet";
+        subtype = "Publiek toilet";
+        confirmedPotable = false;
+        defaultName = "Publiek toilet";
+        note = "Meestal wastafel/kraantje aanwezig; check lokaal of het drinkbaar is.";
+      } else if (isCemetery) {
+        category = "cemetery";
+        subtype = "Kerkhof / begraafplaats";
+        confirmedPotable = false;
+        defaultName = "Kerkhof";
+        note = "In België meestal een buitenkraan aanwezig; let op bordje 'geen drinkwater'.";
+      }
+
+      if (!category) return null;
+
+      const metaParts = [];
+      if (tags.fee === "no") metaParts.push("Gratis");
+      else if (tags.fee === "yes") metaParts.push("Betalend");
+      if (tags.opening_hours) metaParts.push(`Uren: ${tags.opening_hours}`);
+      if (tags.seasonal === "yes") metaParts.push("Seizoensgebonden (mogelijk dicht in winter)");
+      if (tags.bottle === "yes") metaParts.push("Geschikt voor bidon");
+      if (tags.operator) metaParts.push(`Beheer: ${tags.operator}`);
+      if (tags.description) metaParts.push(tags.description);
+
+      return {
+        id,
+        lat,
+        lng: lon,
+        category,
+        confirmedPotable,
+        subtype,
+        name: tags.name || defaultName,
+        note,
+        details: metaParts.join(" · "),
+        sources: ["OSM Overpass"]
+      };
+    }
+
+    function buildOverpassQuery(bbox) {
+      const b = `${bbox.south.toFixed(5)},${bbox.west.toFixed(5)},${bbox.north.toFixed(5)},${bbox.east.toFixed(5)}`;
+      return `[out:json][timeout:25];
+(
+  nwr["amenity"="drinking_water"]["access"!~"^(private|no|customers)$"](${b});
+  nwr["drinking_water"="yes"]["access"!~"^(private|no|customers)$"](${b});
+  nwr["man_made"="water_tap"]["drinking_water"!="no"]["access"!~"^(private|no|customers)$"](${b});
+  nwr["amenity"="water_point"]["drinking_water"!="no"]["access"!~"^(private|no|customers)$"](${b});
+  nwr["amenity"="toilets"]["drinking_water"!="no"]["access"!~"^(private|no|customers)$"](${b});
+  nwr["landuse"="cemetery"]["drinking_water"!="no"]["access"!~"^(private|no)$"](${b});
+  nwr["amenity"="grave_yard"]["drinking_water"!="no"]["access"!~"^(private|no)$"](${b});
+);
+out center tags;`;
+    }
+
+    async function fetchOverpassWithFallback(query) {
+      let lastErr = null;
+      for (const endpoint of OVERPASS_ENDPOINTS) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 22000);
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            body: "data=" + encodeURIComponent(query),
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status} (${new URL(endpoint).host})`);
+          }
+          const json = await res.json();
+          return { json, host: new URL(endpoint).host };
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("Alle Overpass-servers onbereikbaar.");
+    }
+
+    async function fetchWaterInBbox(bbox, force = false) {
+      if (waterLoading) return false;
+      const latSpan = bbox.north - bbox.south;
+      const lonSpan = bbox.east - bbox.west;
+
+      if (latSpan > 0.9 || lonSpan > 1.3) {
+        setWaterStatus("Kaartgebied is te groot. Zoom iets verder in (min. zoom 11–12) en probeer opnieuw.", "error");
+        return false;
+      }
+
+      if (!force && isAreaAlreadyFetched(bbox)) {
+        return true;
+      }
+
+      waterLoading = true;
+      setWaterStatus("Drinkwaterpunten, toiletten & kerkhoven ophalen...");
+
+      try {
+        const query = buildOverpassQuery(bbox);
+        const { json, host } = await fetchOverpassWithFallback(query);
+        const elements = json.elements || [];
+        let added = 0;
+
+        for (const el of elements) {
+          const wp = classifyOsmElement(el);
+          if (!wp) continue;
+          if (!osmWaterCache.has(wp.id)) added++;
+          osmWaterCache.set(wp.id, wp);
+        }
+
+        fetchedBboxes.push(bbox);
+        renderWaterPoints();
+        setWaterStatus(
+          `Geladen via ${host} (${added} nieuwe OSM-punten, totaal in cache: ${osmWaterCache.size + customWaterPoints.length}).`,
+          "ok"
+        );
+        return true;
+      } catch (err) {
+        setWaterStatus(`Ophalen mislukt: ${err.message}.`, "error");
+        return false;
+      } finally {
+        waterLoading = false;
+      }
+    }
+
+    function getCurrentPaddedBbox() {
+      const b = map.getBounds().pad(0.1);
+      return {
+        south: b.getSouth(),
+        west: b.getWest(),
+        north: b.getNorth(),
+        east: b.getEast()
+      };
+    }
+
+    function getRouteBbox() {
+      if (routeLine.getLatLngs().length >= 2) {
+        const b = routeLine.getBounds().pad(0.08);
+        return {
+          south: b.getSouth(),
+          west: b.getWest(),
+          north: b.getNorth(),
+          east: b.getEast()
+        };
+      }
+      if (waypoints.length >= 2) {
+        const b = L.latLngBounds(waypoints.map((w) => [w.lat, w.lng])).pad(0.12);
+        return {
+          south: b.getSouth(),
+          west: b.getWest(),
+          north: b.getNorth(),
+          east: b.getEast()
+        };
+      }
+      return getCurrentPaddedBbox();
+    }
+
+    // Deduplicatie & samenvoegen van alle bronnen
+    function getCombinedWaterPoints() {
+      const rawOsm = Array.from(osmWaterCache.values());
+      const result = [];
+
+      // 1) Eerst custom bronnen toevoegen
+      const customList = customWaterPoints.map((c) => ({
+        ...c,
+        category: "custom",
+        confirmedPotable: true,
+        sources: c.sources || ["Eigen import"]
+      }));
+
+      // 2) OSM drinking_water dedupliceren (binnen 20 m)
+      const osmDrinking = [];
+      for (const p of rawOsm) {
+        if (p.category !== "drinking_water") continue;
+        const dup = osmDrinking.find((e) => haversineMeters(e.lat, e.lng, p.lat, p.lng) < 20);
+        if (dup) {
+          // Bewaar rijkste info
+          if (!dup.confirmedPotable && p.confirmedPotable) {
+            dup.confirmedPotable = true;
+            dup.subtype = p.subtype;
+            dup.note = "";
+          }
+          if (dup.name === "Drinkwaterpunt" && p.name !== "Drinkwaterpunt") dup.name = p.name;
+          if (!dup.details && p.details) dup.details = p.details;
+        } else {
+          osmDrinking.push({ ...p });
+        }
+      }
+
+      // Custom samenvoegen als identiek punt binnen 15 m ligt, anders los tonen
+      for (const cp of customList) {
+        const nearDrink = osmDrinking.find((d) => haversineMeters(d.lat, d.lng, cp.lat, cp.lng) < 15);
+        if (nearDrink) {
+          if (!nearDrink.sources.includes("Eigen import")) {
+            nearDrink.sources = [...nearDrink.sources, ...(cp.sources || ["Eigen import"])];
+          }
+          if (cp.details && !nearDrink.details.includes(cp.details)) {
+            nearDrink.details = [nearDrink.details, cp.details].filter(Boolean).join(" · ");
+          }
+        }
+        result.push(cp);
+      }
+
+      for (const d of osmDrinking) {
+        result.push(d);
+      }
+
+      // 3) Toiletten (verberg als er al bevestigd drinkwater/eigen bron binnen 20 m is)
+      const primaryRef = [...osmDrinking, ...customList];
+      for (const p of rawOsm) {
+        if (p.category !== "toilet") continue;
+        const hasNearbyPrimary = primaryRef.some(
+          (d) => haversineMeters(d.lat, d.lng, p.lat, p.lng) < 20
+        );
+        if (!hasNearbyPrimary) result.push({ ...p });
+      }
+
+      // 4) Kerkhoven (verberg redundant kerkhof-icoon als er al een tap binnen 90 m ligt)
+      for (const p of rawOsm) {
+        if (p.category !== "cemetery") continue;
+        const hasNearbyPrimary = primaryRef.some(
+          (d) => haversineMeters(d.lat, d.lng, p.lat, p.lng) < 90
+        );
+        if (!hasNearbyPrimary) result.push({ ...p });
+      }
+
+      return result;
+    }
+
+    function isCategoryEnabled(cat) {
+      if (cat === "drinking_water") return elFltDrinking.checked;
+      if (cat === "toilet") return elFltToilet.checked;
+      if (cat === "cemetery") return elFltCemetery.checked;
+      if (cat === "custom") return elFltCustom.checked;
+      return false;
+    }
+
+    function renderWaterPoints() {
+      waterLayer.clearLayers();
+      waterMarkerById.clear();
+
+      const all = getCombinedWaterPoints();
+      let cntD = 0, cntT = 0, cntC = 0, cntU = 0;
+
+      for (const p of all) {
+        if (p.category === "drinking_water") cntD++;
+        else if (p.category === "toilet") cntT++;
+        else if (p.category === "cemetery") cntC++;
+        else if (p.category === "custom") cntU++;
+
+        if (!isCategoryEnabled(p.category)) continue;
+
+        const meta = getCategoryMeta(p.category);
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="water-pin" style="background:${meta.color}">${meta.icon}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+
+        const marker = L.marker([p.lat, p.lng], { icon, zIndexOffset: 50 });
+
+        const popupNode = document.createElement("div");
+        popupNode.className = "water-popup";
+        popupNode.innerHTML = `
+          <span class="badge" style="background:${meta.color}">${escapeHtml(p.subtype || meta.label)}</span>
+          <strong>${escapeHtml(p.name)}</strong>
+          <div class="meta">Bron: ${escapeHtml((p.sources || []).join(" + "))}</div>
+          ${p.details ? `<div class="meta">${escapeHtml(p.details)}</div>` : ""}
+          ${p.note ? `<div class="warn">${escapeHtml(p.note)}</div>` : ""}
+          <button type="button">➕ Toevoegen als waypoint</button>
+        `;
+
+        popupNode.querySelector("button").addEventListener("click", (e) => {
+          e.stopPropagation();
+          insertWaterPointAsWaypoint(p);
+          map.closePopup();
+        });
+
+        marker.bindPopup(popupNode);
+        marker.addTo(waterLayer);
+        waterMarkerById.set(p.id, marker);
+      }
+
+      elCntDrinking.textContent = String(cntD);
+      elCntToilet.textContent = String(cntT);
+      elCntCemetery.textContent = String(cntC);
+      elCntCustom.textContent = String(cntU);
+      elWaterTotalCount.textContent = String(cntD + cntT + cntC + cntU);
+      btnClearCustomWater.disabled = customWaterPoints.length === 0;
+    }
+
+    // Vind de optimale invoegpositie voor een waterpunt langs de route
+    function getBestInsertInfoForPoint(lat, lng) {
+      if (waypoints.length === 0) return { insertIndex: 0, distanceM: 0 };
+      if (waypoints.length === 1) {
+        return {
+          insertIndex: 1,
+          distanceM: haversineMeters(waypoints[0].lat, waypoints[0].lng, lat, lng)
+        };
+      }
+
+      if (lastGeoJson && lastGeoJson.geometry && lastGeoJson.geometry.coordinates?.length >= 2) {
+        const coords = lastGeoJson.geometry.coordinates;
+        // Koppel route-indices monotoon aan de waypoints (werkt ook bij rondjes)
+        const wpRouteIndices = [0];
+        let searchStart = 0;
+        for (let k = 1; k < waypoints.length - 1; k++) {
+          let bestIdx = searchStart;
+          let bestD = Infinity;
+          for (let j = searchStart; j < coords.length - 1; j++) {
+            const d = haversineMeters(waypoints[k].lat, waypoints[k].lng, coords[j][1], coords[j][0]);
+            if (d < bestD) {
+              bestD = d;
+              bestIdx = j;
+            }
+            if (bestD < 25 && d > 120) break;
+          }
+          wpRouteIndices.push(bestIdx);
+          searchStart = bestIdx;
+        }
+        wpRouteIndices.push(coords.length - 1);
+
+        let minD = Infinity;
+        let bestSeg = 0;
+        const step = coords.length > 2500 ? Math.ceil(coords.length / 2500) : 1;
+
+        for (let seg = 0; seg < waypoints.length - 1; seg++) {
+          const start = wpRouteIndices[seg];
+          const end = wpRouteIndices[seg + 1];
+          for (let j = start; j <= end; j += step) {
+            const d = haversineMeters(lat, lng, coords[j][1], coords[j][0]);
+            if (d < minD) {
+              minD = d;
+              bestSeg = seg;
+            }
+          }
+          const dEnd = haversineMeters(lat, lng, coords[end][1], coords[end][0]);
+          if (dEnd < minD) {
+            minD = dEnd;
+            bestSeg = seg;
+          }
+        }
+        return { insertIndex: bestSeg + 1, distanceM: minD };
+      }
+
+      // Fallback op rechte lijn tussen opeenvolgende waypoints
+      let bestSeg = 0;
+      let bestDetour = Infinity;
+      for (let i = 0; i < waypoints.length - 1; i++) {
+        const a = waypoints[i];
+        const b = waypoints[i + 1];
+        const detour =
+          haversineMeters(a.lat, a.lng, lat, lng) +
+          haversineMeters(lat, lng, b.lat, b.lng) -
+          haversineMeters(a.lat, a.lng, b.lat, b.lng);
+        if (detour < bestDetour) {
+          bestDetour = detour;
+          bestSeg = i;
+        }
+      }
+      return { insertIndex: bestSeg + 1, distanceM: Math.max(0, bestDetour / 2) };
+    }
+
+    function insertWaterPointAsWaypoint(p, explicitInsertIndex = null) {
+      const info = getBestInsertInfoForPoint(p.lat, p.lng);
+      const insertIndex = explicitInsertIndex !== null ? explicitInsertIndex : info.insertIndex;
+      const wpObj = {
+        lat: p.lat,
+        lng: p.lng,
+        label: p.name,
+        isWater: true,
+        waterType: p.category
+      };
+      waypoints.splice(insertIndex, 0, wpObj);
+      renderMarkersAndList();
+      calculateRoute();
+
+      const distStr =
+        info.distanceM < 1000
+          ? `${Math.round(info.distanceM)} m`
+          : `${(info.distanceM / 1000).toFixed(1).replace(".", ",")} km`;
+
+      const refText = waypoints.length > 2 ? `van de route` : `hemelsbreed`;
+      const warnText = p.note ? ` (check drinkbaarheid ter plaatse)` : "";
+      setStatus(`Waterpunt toegevoegd: ${p.name} (~${distStr} ${refText})${warnText}.`, "ok");
+
+      if (!map.getBounds().contains([p.lat, p.lng])) {
+        map.panTo([p.lat, p.lng]);
+      }
+      const marker = waterMarkerById.get(p.id);
+      if (marker) {
+        setTimeout(() => marker.openPopup(), 180);
+      }
+    }
+
+    async function addNearestWaterPoint() {
+      const targetBbox = waypoints.length >= 2 ? getRouteBbox() : getCurrentPaddedBbox();
+
+      // Zorg dat er eerst data geladen is rond route / huidig beeld
+      if (!isAreaAlreadyFetched(targetBbox)) {
+        await fetchWaterInBbox(targetBbox, false);
+      }
+
+      const confirmedOnly = elChkNearestConfirmedOnly.checked;
+      const candidates = getCombinedWaterPoints().filter((p) => {
+        if (!isCategoryEnabled(p.category)) return false;
+        if (confirmedOnly && !(p.category === "custom" || (p.category === "drinking_water" && p.confirmedPotable))) {
+          return false;
+        }
+        // Sla punten over die al vlakbij een bestaand waypoint liggen
+        const alreadyAdded = waypoints.some(
+          (wp) => haversineMeters(wp.lat, wp.lng, p.lat, p.lng) < 40
+        );
+        return !alreadyAdded;
+      });
+
+      if (candidates.length === 0) {
+        setStatus("Geen passend waterpunt gevonden in dit gebied. Zoom uit of zet meer bronnen aan.", "error");
+        return;
+      }
+
+      let best = null;
+      let bestDist = Infinity;
+      let bestInsertIndex = waypoints.length;
+
+      if (waypoints.length === 0) {
+        const center = map.getCenter();
+        for (const p of candidates) {
+          const d = haversineMeters(center.lat, center.lng, p.lat, p.lng);
+          if (d < bestDist) {
+            bestDist = d;
+            best = p;
+            bestInsertIndex = 0;
+          }
+        }
+      } else if (waypoints.length === 1) {
+        const wp0 = waypoints[0];
+        for (const p of candidates) {
+          const d = haversineMeters(wp0.lat, wp0.lng, p.lat, p.lng);
+          if (d < bestDist) {
+            bestDist = d;
+            best = p;
+            bestInsertIndex = 1;
+          }
+        }
+      } else {
+        for (const p of candidates) {
+          const info = getBestInsertInfoForPoint(p.lat, p.lng);
+          if (info.distanceM < bestDist) {
+            bestDist = info.distanceM;
+            best = p;
+            bestInsertIndex = info.insertIndex;
+          }
+        }
+      }
+
+      if (!best) {
+        setStatus("Geen nieuw waterpunt gevonden.", "error");
+        return;
+      }
+
+      insertWaterPointAsWaypoint(best, bestInsertIndex);
+    }
+
+    // Parsers voor eigen waterbronnen (GeoJSON / GPX / CSV)
+    function parseCustomWaterText(text, sourceLabel) {
+      const trimmed = text.trim();
+      const items = [];
+
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        // GeoJSON of JSON array
+        const data = JSON.parse(trimmed);
+        const features =
+          data.type === "FeatureCollection" && Array.isArray(data.features)
+            ? data.features
+            : Array.isArray(data)
+            ? data
+            : [data];
+
+        for (let i = 0; i < features.length; i++) {
+          const f = features[i];
+          let lat = null, lng = null, name = "", desc = "";
+          if (f.type === "Feature" && f.geometry && f.geometry.type === "Point") {
+            lng = Number(f.geometry.coordinates[0]);
+            lat = Number(f.geometry.coordinates[1]);
+            const props = f.properties || {};
+            name = props.name || props.title || props.naam || props.label || "";
+            desc = props.description || props.omschrijving || props.note || props.address || "";
+          } else if (f.lat !== undefined && (f.lon !== undefined || f.lng !== undefined)) {
+            lat = Number(f.lat);
+            lng = Number(f.lon !== undefined ? f.lon : f.lng);
+            name = f.name || f.naam || "";
+            desc = f.description || f.desc || "";
+          }
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            items.push({
+              id: `custom:${sourceLabel}:${i}:${lat.toFixed(5)},${lng.toFixed(5)}`,
+              lat,
+              lng,
+              name: name || "Eigen waterpunt",
+              subtype: "Eigen waterbron",
+              details: desc,
+              note: "",
+              category: "custom",
+              confirmedPotable: true,
+              sources: [sourceLabel]
+            });
+          }
+        }
+      } else if (trimmed.startsWith("<")) {
+        // GPX XML
+        const parser = new DOMParser();
+        const xml = parser.parseFromString(trimmed, "application/xml");
+        const wpts = xml.querySelectorAll("wpt");
+        wpts.forEach((w, i) => {
+          const lat = Number(w.getAttribute("lat"));
+          const lng = Number(w.getAttribute("lon"));
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+          const name = w.querySelector("name")?.textContent?.trim() || "Eigen waterpunt";
+          const desc = w.querySelector("desc")?.textContent?.trim() || w.querySelector("cmt")?.textContent?.trim() || "";
+          items.push({
+            id: `custom:${sourceLabel}:${i}:${lat.toFixed(5)},${lng.toFixed(5)}`,
+            lat,
+            lng,
+            name,
+            subtype: "Eigen waterbron (GPX)",
+            details: desc,
+            note: "",
+            category: "custom",
+            confirmedPotable: true,
+            sources: [sourceLabel]
+          });
+        });
+      } else {
+        // CSV (lat,lon[,name[,desc]]) met ; of ,
+        const lines = trimmed.split(/\r?\n/).filter((l) => l.trim());
+        const sep = lines[0]?.includes(";") ? ";" : ",";
+        let startIdx = 0;
+        let latCol = 0, lonCol = 1, nameCol = 2, descCol = 3;
+        const headerCols = lines[0].toLowerCase().split(sep).map((s) => s.trim().replace(/^"|"$/g, ""));
+        if (headerCols.some((h) => h.includes("lat"))) {
+          startIdx = 1;
+          latCol = headerCols.findIndex((h) => h.includes("lat"));
+          lonCol = headerCols.findIndex((h) => h.includes("lon") || h.includes("lng"));
+          const ni = headerCols.findIndex((h) => h.includes("name") || h.includes("naam") || h.includes("title"));
+          const di = headerCols.findIndex((h) => h.includes("desc") || h.includes("omschr") || h.includes("note"));
+          nameCol = ni >= 0 ? ni : -1;
+          descCol = di >= 0 ? di : -1;
+        }
+        for (let i = startIdx; i < lines.length; i++) {
+          const cols = lines[i].split(sep).map((s) => s.trim().replace(/^"|"$/g, ""));
+          const lat = Number(cols[latCol]);
+          const lng = Number(cols[lonCol]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          const name = nameCol >= 0 ? (cols[nameCol] || "") : "";
+          const desc = descCol >= 0 ? (cols[descCol] || "") : "";
+          items.push({
+            id: `custom:${sourceLabel}:${i}:${lat.toFixed(5)},${lng.toFixed(5)}`,
+            lat,
+            lng,
+            name: name || "Eigen waterpunt",
+            subtype: "Eigen waterbron (CSV)",
+            details: desc,
+            note: "",
+            category: "custom",
+            confirmedPotable: true,
+            sources: [sourceLabel]
+          });
+        }
+      }
+
+      return items;
+    }
+
+    function mergeNewCustomPoints(newItems, sourceLabel) {
+      if (!newItems.length) {
+        setWaterStatus(`Geen geldige punten gevonden in ${sourceLabel}.`, "error");
+        return;
+      }
+      const existingIds = new Set(customWaterPoints.map((c) => c.id));
+      let added = 0;
+      for (const item of newItems) {
+        if (!existingIds.has(item.id)) {
+          customWaterPoints.push(item);
+          existingIds.add(item.id);
+          added++;
+        }
+      }
+      saveCustomWaterToStorage();
+      renderWaterPoints();
+      setWaterStatus(`${added} waterpunten geïmporteerd uit ${sourceLabel}.`, "ok");
+    }
+
+    // ==================== GPX EXPORT ====================
+
+    function slugifyFilename(name) {
+      const cleaned = name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      return (cleaned || "racefiets-route") + ".gpx";
+    }
+
+    function triggerDownload(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function buildGpxFromGeoJson(feature, name) {
+      const safeName = escapeXml(name || "Racefiets route");
+      const now = new Date().toISOString();
+      const coords = feature.geometry.coordinates;
+
+      const wpts = waypoints
+        .map((wp, i) => {
+          const fallback =
+            i === 0 ? "Start" : i === waypoints.length - 1 ? "Finish" : `Via ${i}`;
+          const label = wp.label ? wp.label : fallback;
+          return `  <wpt lat="${wp.lat.toFixed(6)}" lon="${wp.lng.toFixed(6)}"><name>${escapeXml(label)}</name></wpt>`;
+        })
+        .join("\n");
+
+      const trkpts = coords
+        .map((c) => {
+          const ele =
+            c.length >= 3 && Number.isFinite(c[2])
+              ? `<ele>${c[2].toFixed(1)}</ele>`
+              : "";
+          return `      <trkpt lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}">${ele}</trkpt>`;
+        })
+        .join("\n");
+
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Racefiets BRouter Planner"
+  xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${safeName}</name>
+    <time>${now}</time>
+  </metadata>
+${wpts}
+  <trk>
+    <name>${safeName}</name>
+    <type>cycling</type>
+    <trkseg>
+${trkpts}
+    </trkseg>
+  </trk>
+</gpx>`;
+    }
+
+    // ==================== EVENT HANDLERS ====================
+
+    map.on("click", (e) => {
+      waypoints.push({ lat: e.latlng.lat, lng: e.latlng.lng });
+      renderMarkersAndList();
+      calculateRoute();
+    });
+
+    map.on("moveend", () => {
+      if (!elChkAutoLoadWater.checked) return;
+      if (map.getZoom() < 12) return;
+      clearTimeout(waterDebounceTimer);
+      waterDebounceTimer = setTimeout(() => {
+        fetchWaterInBbox(getCurrentPaddedBbox(), false);
+      }, 950);
+    });
+
+    elAvgSpeed.addEventListener("input", updateStatsUI);
+
+    btnUndo.addEventListener("click", () => {
+      waypoints.pop();
+      renderMarkersAndList();
+      calculateRoute();
+    });
+
+    btnReverse.addEventListener("click", () => {
+      waypoints.reverse();
+      renderMarkersAndList();
+      calculateRoute();
+    });
+
+    btnLoop.addEventListener("click", () => {
+      if (waypoints.length >= 2 && !isClosedLoop()) {
+        const first = waypoints[0];
+        waypoints.push({ lat: first.lat, lng: first.lng, label: first.label, isWater: first.isWater });
+        renderMarkersAndList();
+        calculateRoute();
+      }
+    });
+
+    btnClear.addEventListener("click", () => {
+      waypoints = [];
+      renderMarkersAndList();
+      clearRouteDisplay();
+      setStatus("Kaart gewist. Tik om opnieuw te beginnen.");
+    });
+
+    btnExportGpx.addEventListener("click", () => {
+      if (!lastGeoJson) return;
+      const name = elRouteName.value.trim() || "Racefiets route";
+      const gpx = buildGpxFromGeoJson(lastGeoJson, name);
+      triggerDownload(gpx, slugifyFilename(name), "application/gpx+xml");
+    });
+
+    btnExportBrouterGpx.addEventListener("click", async () => {
+      if (waypoints.length < 2) return;
+      try {
+        const profileName = await getActiveProfileName(false);
+        const lonlats = waypoints
+          .map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`)
+          .join("|");
+        const url =
+          `${getBaseUrl()}/brouter` +
+          `?lonlats=${encodeURIComponent(lonlats)}` +
+          `&profile=${encodeURIComponent(profileName)}` +
+          `&alternativeidx=0&format=gpx&timode=3`;
+
+        setStatus("Native GPX met aanwijzingen ophalen...", "loading");
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const gpxText = await res.text();
+        const name = elRouteName.value.trim() || "Racefiets route";
+        triggerDownload(gpxText, slugifyFilename(name), "application/gpx+xml");
+        setStatus("GPX met aanwijzingen gedownload.", "ok");
+      } catch (err) {
+        setStatus(`Native GPX-export mislukt: ${err.message}`, "error");
+      }
+    });
+
+    elProfilePreset.addEventListener("change", async () => {
+      const val = elProfilePreset.value;
+      if (val === "fastbike") {
+        useBuiltInFastbike = true;
+        setStatus("Standaard serverprofiel 'fastbike' geselecteerd (geen upload nodig).", "ok");
+        if (waypoints.length >= 2) await calculateRoute();
+        return;
+      }
+      useBuiltInFastbike = false;
+      if (PROFILE_PRESETS[val]) {
+        elProfileEditor.value = PROFILE_PRESETS[val];
+      }
+      customProfileId = null;
+      try {
+        await uploadCustomProfile(true);
+        if (waypoints.length >= 2) await calculateRoute();
+      } catch (err) {
+        setRouteErrorStatus(err.message);
+      }
+    });
+
+    btnApplyProfile.addEventListener("click", async () => {
+      useBuiltInFastbike = false;
+      if (elProfilePreset.value === "fastbike") {
+        elProfilePreset.value = "safe_oneway";
+      }
+      customProfileId = null;
+      try {
+        await uploadCustomProfile(true);
+        if (waypoints.length >= 2) await calculateRoute();
+      } catch (err) {
+        setRouteErrorStatus(err.message);
+      }
+    });
+
+    elServerUrl.addEventListener("change", () => {
+      customProfileId = null;
+    });
+
+    btnDownloadBrf.addEventListener("click", () => {
+      triggerDownload(elProfileEditor.value, "racefiets-custom.brf", "text/plain;charset=utf-8");
+    });
+
+    // Water event handlers
+    btnAddNearestWater.addEventListener("click", addNearestWaterPoint);
+    fabNearestWater.addEventListener("click", (e) => {
+      e.stopPropagation();
+      addNearestWaterPoint();
+    });
+    fabLoadWater.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fetchWaterInBbox(getCurrentPaddedBbox(), true);
+    });
+    btnLoadWater.addEventListener("click", () => {
+      fetchWaterInBbox(getCurrentPaddedBbox(), true);
+    });
+    btnLoadAlongRoute.addEventListener("click", () => {
+      if (waypoints.length < 2) return;
+      fetchWaterInBbox(getRouteBbox(), true);
+    });
+    btnClearWaterCache.addEventListener("click", () => {
+      osmWaterCache.clear();
+      fetchedBboxes = [];
+      renderWaterPoints();
+      fetchWaterInBbox(getCurrentPaddedBbox(), true);
+    });
+
+    [elFltDrinking, elFltToilet, elFltCemetery, elFltCustom].forEach((cb) => {
+      cb.addEventListener("change", renderWaterPoints);
+    });
+
+    elWaterFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const items = parseCustomWaterText(text, file.name);
+        mergeNewCustomPoints(items, file.name);
+      } catch (err) {
+        setWaterStatus(`Fout bij lezen bestand: ${err.message}`, "error");
+      } finally {
+        elWaterFileInput.value = "";
+      }
+    });
+
+    btnImportWaterUrl.addEventListener("click", async () => {
+      const url = elWaterFeedUrl.value.trim();
+      if (!url) return;
+      setWaterStatus("Externe bron ophalen...");
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        let label = "Externe URL";
+        try { label = new URL(url).hostname; } catch {}
+        const items = parseCustomWaterText(text, label);
+        mergeNewCustomPoints(items, label);
+      } catch (err) {
+        setWaterStatus(`Kon URL niet laden (mogelijk CORS-blokkade): ${err.message}`, "error");
+      }
+    });
+
+    btnClearCustomWater.addEventListener("click", () => {
+      customWaterPoints = [];
+      saveCustomWaterToStorage();
+      renderWaterPoints();
+      setWaterStatus("Eigen geïmporteerde waterpunten gewist.");
+    });
+
+    // Opstarten
+    renderWaterPoints();
+    fetchWaterInBbox(getCurrentPaddedBbox(), false);
+
+    uploadCustomProfile(true).catch((err) => {
+      setStatus(
+        `${err.message}. Zet het vinkje bij fallback aan of draai via een lokale server.`,
+        "error"
+      );
+    });
+  </script>
+</body>
+</html>
